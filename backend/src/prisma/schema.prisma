@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// PostgreSQL configuration
+// Gender: MALE, FEMALE, OTHER
+// QuestionnaireStatus: NOT_STARTED, IN_PROGRESS, COMPLETED
+
+model User {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  passwordHash    String
+  name            String
+  gender          String
+  grade           Int
+  major           String
+  avatar          String?
+  bio             String?
+  wechat          String?
+  qq              String?
+  phone           String?
+  isEmailVerified Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  questionnaire   Questionnaire?
+  optIns         UserOptIn[]
+  matchesAsUser1 Match[]    @relation("User1")
+  matchesAsUser2 Match[]    @relation("User2")
+
+  @@map("users")
+}
+
+model Questionnaire {
+  id          String              @id @default(uuid())
+  userId      String              @unique
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers     String // JSON stored as string
+  status      String @default("NOT_STARTED")
+  completedAt DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@map("questionnaires")
+}
+
+model Cycle {
+  id          String    @id @default(uuid())
+  startDate   DateTime
+  endDate     DateTime
+  matchDate   DateTime
+  isActive    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  optIns      UserOptIn[]
+  matches    Match[]
+
+  @@map("cycles")
+}
+
+model UserOptIn {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cycleId   String
+  cycle     Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  optedIn   Boolean
+  createdAt DateTime @default(now())
+
+  @@unique([userId, cycleId])
+  @@map("user_opt_ins")
+}
+
+model Match {
+  id                  String   @id @default(uuid())
+  userId1             String
+  user1               User     @relation("User1", fields: [userId1], references: [id], onDelete: Cascade)
+  userId2             String
+  user2               User     @relation("User2", fields: [userId2], references: [id], onDelete: Cascade)
+  cycleId             String
+  cycle               Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  compatibilityScore  Float
+  matchReasons        String // JSON stored as string
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+
+  @@unique([userId1, cycleId])
+  @@unique([userId2, cycleId])
+  @@map("matches")
+}
+
+model EmailVerification {
+  id        String   @id @default(uuid())
+  email     String
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("email_verifications")
+}
