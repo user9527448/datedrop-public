@@ -1,5 +1,51 @@
 # DateDrop 开发日志
 
+## 2026-02-19 [补丁]
+
+### 已修复问题
+
+#### 1. 登录接口不返回联系方式问题
+
+**问题描述**：
+- 用户在个人资料页面编辑联系方式（wechat/qq/phone）后保存成功
+- 但重新登录后看不到之前编辑的联系方式
+- 匹配对象也无法看到对方的联系方式
+
+**根本原因**：
+- 后端登录 API (`/api/auth/login`) 返回的用户信息缺少 wechat/qq/phone 字段
+- `auth.ts` 中的登录响应只返回了基础字段，没有包含新增的联系方式字段
+
+**修复措施**：
+1. 修改 `backend/src/routes/auth.ts` 第104-117行
+2. 在登录响应中添加 wechat、qq、phone 字段
+
+**代码变更**：
+```typescript
+// backend/src/routes/auth.ts - 登录响应添加联系方式字段
+res.json({
+  user: {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    gender: user.gender,
+    grade: user.grade,
+    major: user.major,
+    avatar: user.avatar,
+    bio: user.bio,
+    + wechat: user.wechat,
+    + qq: user.qq,
+    + phone: user.phone,
+    isEmailVerified: user.isEmailVerified,
+  },
+  token,
+});
+```
+
+**相关文件**：
+- `backend/src/routes/auth.ts`
+
+---
+
 ## 2026-02-17
 
 ### 已修复问题
