@@ -91,10 +91,12 @@ authRouter.post('/login', async (req, res) => {
     }
 
     const validPassword = await bcrypt.compare(data.password, user.passwordHash);
+
     if (!validPassword) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
+    console.log('[LOGIN] JWT_SECRET:', process.env.JWT_SECRET ? 'set' : 'NOT SET');
     const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET!, {
       expiresIn: '7d',
     });
@@ -109,6 +111,9 @@ authRouter.post('/login', async (req, res) => {
         major: user.major,
         avatar: user.avatar,
         bio: user.bio,
+        wechat: user.wechat,
+        qq: user.qq,
+        phone: user.phone,
         isEmailVerified: user.isEmailVerified,
       },
       token,
@@ -118,7 +123,8 @@ authRouter.post('/login', async (req, res) => {
       return res.status(400).json({ error: error.errors });
     }
     console.error('Login error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    console.error('Error stack:', error);
+    res.status(500).json({ error: 'Internal server error', details: String(error) });
   }
 });
 
