@@ -34,3 +34,14 @@ coverage/
 # Temp
 tmp/
 temp/
+
+# Test files
+test-*.js
+*.test.js
+
+# IDE timestamps
+*.timestamp-*
+
+# nul files
+nul
+backend/nul
