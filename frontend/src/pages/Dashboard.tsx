@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
 import { questionnaireApi, matchApi, userApi } from '../services/api';
 import { formatNextMatchDate } from '../utils/date';
@@ -75,7 +75,8 @@ export default function Dashboard() {
         name: editForm.name,
         bio: editForm.bio,
         major: editForm.major,
-        gender: editForm.gender,
+        grade: editForm.grade,
+        gender: editForm.gender as 'MALE' | 'FEMALE' | 'OTHER',
         wechat: editForm.wechat || undefined,
         qq: editForm.qq || undefined,
         phone: editForm.phone || undefined,
@@ -179,6 +180,9 @@ export default function Dashboard() {
               <>
                 <p className="success-text">你已参与本周匹配</p>
                 <p className="text-muted">匹配结果将在 {formatNextMatchDate()} 公布</p>
+                <button className="btn-secondary" onClick={() => navigate('/match')} style={{ marginTop: '12px' }}>
+                  查看历史匹配
+                </button>
               </>
             )}
           </div>

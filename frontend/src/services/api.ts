@@ -79,6 +79,7 @@ export const userApi = {
     bio?: string; 
     major?: string;
     gender?: 'MALE' | 'FEMALE' | 'OTHER';
+    grade?: number;
     wechat?: string;
     qq?: string;
     phone?: string;

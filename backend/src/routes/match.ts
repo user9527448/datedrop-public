@@ -289,6 +289,9 @@ matchRouter.get('/history', authenticate, async (req: AuthRequest, res) => {
             grade: true,
             major: true,
             avatar: true,
+            wechat: true,
+            qq: true,
+            phone: true,
           },
         },
         user2: {
@@ -298,6 +301,9 @@ matchRouter.get('/history', authenticate, async (req: AuthRequest, res) => {
             grade: true,
             major: true,
             avatar: true,
+            wechat: true,
+            qq: true,
+            phone: true,
           },
         },
       },
@@ -326,7 +332,7 @@ matchRouter.get('/history', authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-matchRouter.post('/run-matching', async (req, res) => {
+matchRouter.post('/run-matching', authenticate, async (req: AuthRequest, res) => {
   try {
     const { cycleId } = req.body;
 
@@ -339,6 +345,40 @@ matchRouter.post('/run-matching', async (req, res) => {
     res.json({ message: 'Matching completed' });
   } catch (error) {
     console.error('Run matching error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+
+matchRouter.post('/release', authenticate, async (req, res) => {
+  try {
+    const currentCycle = await prisma.cycle.findFirst({
+      where: { isActive: true },
+    });
+
+    if (!currentCycle) {
+      return res.status(400).json({ error: 'No active cycle' });
+    }
+
+    const optIn = await prisma.userOptIn.findFirst({
+      where: {
+        userId: req.userId!,
+        cycleId: currentCycle.id,
+      },
+    });
+
+    if (!optIn) {
+      return res.status(400).json({ error: 'Not opted in any cycle' });
+    }
+
+    await prisma.userOptIn.update({
+      where: { id: optIn.id },
+      data: { optedIn: false },
+    });
+
+    res.json({ message: 'Match status released. You can opt-in for next cycle.' });
+  } catch (error) {
+    console.error('Release match status error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

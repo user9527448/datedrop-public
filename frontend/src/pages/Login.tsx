@@ -19,7 +19,7 @@ export default function Login() {
     try {
       const { user, token } = await authApi.login(email, password);
       login(token, user);
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
@@ -30,6 +30,7 @@ export default function Login() {
   return (
     <div className="auth-container">
       <div className="auth-card">
+        <Link to="/" className="back-link">← 返回首页</Link>
         <h1>DateDrop</h1>
         <p className="subtitle">AI 匹配 · 每周一次 · 认真恋爱</p>
 

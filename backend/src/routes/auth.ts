@@ -18,12 +18,16 @@ const registerSchema = z.object({
 
 const loginSchema = z.object({
   email: z.string().email(),
-  password: z.string(),
+  password: z.string().min(8),
 });
 
 const verifyEmailSchema = z.object({
   email: z.string().email(),
   code: z.string().length(6),
+});
+
+const resendCodeSchema = z.object({
+  email: z.string().email(),
 });
 
 authRouter.post('/register', async (req, res) => {
@@ -54,7 +58,8 @@ authRouter.post('/register', async (req, res) => {
     const code = await generateVerificationCode(data.email);
     await sendVerificationEmail(data.email, code);
 
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET!, {
+    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, {
+      expiresIn: '1d',
       expiresIn: '7d',
     });
 
@@ -96,9 +101,8 @@ authRouter.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    console.log('[LOGIN] JWT_SECRET:', process.env.JWT_SECRET ? 'set' : 'NOT SET');
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET!, {
-      expiresIn: '7d',
+    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, {
+      expiresIn: '1d',
     });
 
     res.json({
@@ -123,8 +127,7 @@ authRouter.post('/login', async (req, res) => {
       return res.status(400).json({ error: error.errors });
     }
     console.error('Login error:', error);
-    console.error('Error stack:', error);
-    res.status(500).json({ error: 'Internal server error', details: String(error) });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -169,19 +172,31 @@ authRouter.post('/verify-email', async (req, res) => {
 
 authRouter.post('/resend-code', async (req, res) => {
   try {
-    const { email } = req.body;
+    const data = resendCodeSchema.parse(req.body);
     
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({ where: { email: data.email } });
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const code = await generateVerificationCode(email);
-    await sendVerificationEmail(email, code);
+    const code = await generateVerificationCode(data.email);
+    await sendVerificationEmail(data.email, code);
 
     res.json({ message: 'Verification code sent' });
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: error.errors });
+    }
     console.error('Resend code error:', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+authRouter.post('/logout', async (req, res) => {
+  try {
+    res.json({ message: 'Logged out successfully' });
+  } catch (error) {
+    console.error('Logout error:', error);
+    res.status(500).json({ error: 'Logout failed' });
   }
 });

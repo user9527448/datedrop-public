@@ -11,6 +11,7 @@ const updateProfileSchema = z.object({
   bio: z.string().max(500).optional(),
   major: z.string().min(1).optional(),
   gender: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
+  grade: z.number().min(1).max(6).optional(),
   wechat: z.string().optional(),
   qq: z.string().optional(),
   phone: z.string().optional(),

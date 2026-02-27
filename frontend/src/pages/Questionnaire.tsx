@@ -43,7 +43,7 @@ export default function QuestionnairePage() {
     try {
       await questionnaireApi.submit(answers, status);
       if (status === 'COMPLETED') {
-        navigate('/');
+        navigate('/dashboard');
       }
     } catch (err) {
       console.error(err);
@@ -73,7 +73,7 @@ export default function QuestionnairePage() {
   return (
     <div className="questionnaire-container">
       <header className="questionnaire-header">
-        <button className="back-btn" onClick={() => navigate('/')}>
+        <button className="back-btn" onClick={() => navigate('/dashboard')}>
           ← 返回主页
         </button>
         <h1>了解真实的你</h1>

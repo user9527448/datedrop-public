@@ -33,6 +33,14 @@ cycleRouter.get('/current', async (req, res) => {
 
 cycleRouter.post('/', authenticate, async (req: AuthRequest, res) => {
   try {
+    // Admin check - could be extended with proper role-based auth
+    const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').filter(Boolean);
+    const user = await prisma.user.findUnique({ where: { id: req.userId } });
+    
+    if (!user || (adminEmails.length > 0 && !adminEmails.includes(user.email))) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
     const { startDate, endDate, matchDate } = req.body;
 
     await prisma.cycle.updateMany({

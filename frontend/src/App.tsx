@@ -5,12 +5,15 @@ import Register from './pages/Register';
 import QuestionnairePage from './pages/Questionnaire';
 import Dashboard from './pages/Dashboard';
 import Match from './pages/Match';
+import Introduction from './pages/Introduction';
+import { authApi } from './services/api';
+import { ThemeProvider, useTheme } from './hooks/useTheme';
 
 interface AuthContextType {
   token: string | null;
   user: User | null;
   login: (token: string, user: User) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 interface User {
@@ -22,6 +25,9 @@ interface User {
   major: string;
   avatar?: string;
   bio?: string;
+  wechat?: string;
+  qq?: string;
+  phone?: string;
   isEmailVerified: boolean;
 }
 
@@ -33,7 +39,23 @@ export const useAuth = () => {
   return context;
 };
 
-function App() {
+// Global Theme Toggle Button Component
+function GlobalThemeToggle() {
+  const { theme, toggleTheme } = useTheme();
+  
+  return (
+    <button 
+      className="floating-theme-toggle" 
+      onClick={toggleTheme}
+      title={theme === 'romantic' ? '切换到 iOS 26 玻璃主题' : '切换到浪漫主题'}
+    >
+      {theme === 'romantic' ? '🔮' : '💕'}
+    </button>
+  );
+}
+
+// Router content
+function AppRouterContent() {
   const [token, setToken] = useState(localStorage.getItem('token'));
   const [user, setUser] = useState<User | null>(() => {
     const stored = localStorage.getItem('user');
@@ -47,25 +69,54 @@ function App() {
     setUser(newUser);
   };
 
-  const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    setToken(null);
-    setUser(null);
+  const logout = async () => {
+    try {
+      await authApi.logout();
+    } catch (error) {
+      console.error('Logout API failed:', error);
+    } finally {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setToken(null);
+      setUser(null);
+    }
   };
 
   return (
     <AuthContext.Provider value={{ token, user, login, logout }}>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={token ? <Navigate to="/" /> : <Login />} />
-          <Route path="/register" element={token ? <Navigate to="/" /> : <Register />} />
-          <Route path="/" element={token ? <Dashboard /> : <Navigate to="/login" />} />
-          <Route path="/questionnaire" element={token ? <QuestionnairePage /> : <Navigate to="/login" />} />
-          <Route path="/match" element={token ? <Match /> : <Navigate to="/login" />} />
-        </Routes>
-      </BrowserRouter>
+      <GlobalThemeToggle />
+      <Routes>
+        <Route path="/" element={
+          token ? <Navigate to="/dashboard" replace /> : <Introduction />
+        } />
+        <Route path="/login" element={
+          token ? <Navigate to="/dashboard" replace /> : <Login />
+        } />
+        <Route path="/register" element={
+          token ? <Navigate to="/dashboard" replace /> : <Register />
+        } />
+        <Route path="/dashboard" element={
+          !token ? <Navigate to="/" replace /> : <Dashboard />
+        } />
+        <Route path="/questionnaire" element={
+          !token ? <Navigate to="/" replace /> : <QuestionnairePage />
+        } />
+        <Route path="/match" element={
+          !token ? <Navigate to="/" replace /> : <Match />
+        } />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </AuthContext.Provider>
+  );
+}
+
+function App() {
+  return (
+    <ThemeProvider>
+      <BrowserRouter>
+        <AppRouterContent />
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }
 
