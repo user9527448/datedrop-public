@@ -3,21 +3,7 @@
   "version": "1.0.0",
   "description": "DateDrop backend API",
   "main": "dist/index.js",
-  "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc",
-    "start": "node dist/index.js",
-    "db:generate": "prisma generate",
-    "db:push": "prisma db push",
-    "db:migrate": "prisma migrate dev",
-    "db:studio": "prisma studio",
-    "lint": "eslint src --ext .ts",
-    "test": "jest",
-    "dev:test:matching": "tsx scripts/dev-test-matching.script.ts",
-    "dev:test:generate": "tsx scripts/dev-test-matching.script.ts --generate",
-    "dev:test:clean": "tsx scripts/dev-test-matching.script.ts --clean",
-    "db:cleanup": "tsx scripts/cleanup-database.ts",
-    "db:setup-cycle": "tsx scripts/setup-first-cycle.ts"
+  },
   },
   "dependencies": {
     "@prisma/client": "^5.10.0",

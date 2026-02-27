@@ -247,6 +247,12 @@ matchRouter.post('/opt-out', authenticate, async (req: AuthRequest, res) => {
       return res.status(400).json({ error: 'No active cycle' });
     }
 
+    // Check if opt-in period has ended
+    const now = new Date();
+    if (now > currentCycle.endDate) {
+      return res.status(400).json({ error: 'Opt-in period has ended' });
+    }
+
     const optIn = await prisma.userOptIn.upsert({
       where: {
         userId_cycleId: {
