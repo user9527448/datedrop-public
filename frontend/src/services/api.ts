@@ -68,6 +68,9 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify({ email }),
     }),
+
+  logout: () =>
+    request<{ message: string }>('/auth/logout', { method: 'POST' }),
 };
 
 export const userApi = {
@@ -163,6 +166,8 @@ export const matchApi = {
   optIn: () => request<{ optedIn: boolean }>('/match/opt-in', { method: 'POST' }),
 
   optOut: () => request<{ optedIn: boolean }>('/match/opt-out', { method: 'POST' }),
+
+  release: () => request<{ message: string }>('/match/release', { method: 'POST' }),
 
   getHistory: () => request<Array<{
     id: string;

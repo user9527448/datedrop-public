@@ -6,6 +6,14 @@ export interface AuthRequest extends Request {
   userId?: string;
 }
 
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error('JWT_SECRET is not configured');
+  }
+  return secret;
+}
+
 export const authenticate = async (
   req: AuthRequest,
   res: Response,
@@ -18,7 +26,7 @@ export const authenticate = async (
     }
 
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET) as { userId: string };
+    const decoded = jwt.verify(token, getJwtSecret()) as { userId: string };
     
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },

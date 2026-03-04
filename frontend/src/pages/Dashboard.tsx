@@ -37,6 +37,7 @@ export default function Dashboard() {
         questionnaireApi.getStatus(),
         matchApi.getCurrent(),
       ]);
+      console.log('[DEBUG] loadData result:', mStatus);
       setQuestionnaireStatus(qStatus.status);
       setMatchStatus({
         hasActiveCycle: mStatus.hasActiveCycle,
@@ -53,9 +54,11 @@ export default function Dashboard() {
   const handleOptIn = async () => {
     try {
       await matchApi.optIn();
+      alert('参与成功！');
       loadData();
     } catch (err) {
       console.error(err);
+      alert('参与失败: ' + (err as Error).message);
     }
   };
 

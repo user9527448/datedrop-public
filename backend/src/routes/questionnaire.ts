@@ -32,10 +32,15 @@ questionnaireRouter.post('/', authenticate, async (req: AuthRequest, res) => {
   try {
     const { answers, status } = submitSchema.parse(req.body);
 
+    const userId = req.userId;
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
     const questionnaire = await prisma.questionnaire.upsert({
-      where: { userId: req.userId },
+      where: { userId },
       create: {
-        userId: req.userId,
+        userId,
         answers: JSON.stringify(answers),
         status,
         completedAt: status === 'COMPLETED' ? new Date() : null,

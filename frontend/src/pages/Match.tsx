@@ -58,8 +58,8 @@ export default function Match() {
     
     setReleasing(true);
     try {
-      const result = await matchApi.release();
-      alert(result.message);
+      await matchApi.release();
+      alert('释放成功');
       loadMatches();
     } catch (err) {
       console.error(err);

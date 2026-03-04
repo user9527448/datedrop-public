@@ -2,18 +2,63 @@ import { Router } from 'express';
 import { prisma } from '../prisma/client.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
 import { runMatching } from '../services/matching.js';
+import { getNextTuesday21, getOptInDeadline } from '../utils/date.js';
 
 export const matchRouter = Router();
 
-matchRouter.get('/current', authenticate, async (req: AuthRequest, res) => {
+// Safe JSON parse helper - returns default value on parse failure
+function safeJsonParse(str: string | null | undefined, defaultValue: any = {}): any {
+  if (!str) return defaultValue;
   try {
-    const currentCycle = await prisma.cycle.findFirst({
+    return JSON.parse(str);
+  } catch (error) {
+    console.error('[WARN] JSON parse failed:', error);
+    return defaultValue;
+  }
+}
+
+// Helper function to get or auto-create current cycle
+async function getOrCreateCurrentCycle() {
+  const now = new Date();
+  console.log(`[DEBUG] getOrCreateCurrentCycle called at ${now.toISOString()}`);
+  
+  let currentCycle = await prisma.cycle.findFirst({
+    where: { isActive: true },
+  });
+
+  const needsNewCycle = !currentCycle || new Date(currentCycle.endDate) < now;
+  
+  console.log(`[DEBUG] currentCycle exists: ${!!currentCycle}, needsNewCycle: ${needsNewCycle}`);
+  
+  if (needsNewCycle) {
+    await prisma.cycle.updateMany({
       where: { isActive: true },
+      data: { isActive: false },
     });
 
-    if (!currentCycle) {
-      return res.json({ hasActiveCycle: false });
-    }
+    const nextMatchDate = getNextTuesday21();
+    const optInDeadline = getOptInDeadline(nextMatchDate);
+    const startDate = new Date(optInDeadline);
+    startDate.setDate(startDate.getDate() - 1);
+
+    currentCycle = await prisma.cycle.create({
+      data: {
+        startDate,
+        endDate: optInDeadline,
+        matchDate: nextMatchDate,
+        isActive: true,
+      },
+    });
+
+    console.log(`Auto-created cycle: matchDate=${nextMatchDate.toISOString()}, endDate=${optInDeadline.toISOString()}`);
+  }
+
+  return currentCycle!;
+}
+
+matchRouter.get('/current', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const currentCycle = await getOrCreateCurrentCycle();
 
     const optIn = await prisma.userOptIn.findUnique({
       where: {
@@ -91,6 +136,19 @@ matchRouter.get('/current', authenticate, async (req: AuthRequest, res) => {
       ? await getUnmatchedReasons(req.userId!, currentCycle.id) 
       : [];
 
+    const buildPartnerInfo = (partner: any) => ({
+      id: partner.id,
+      name: partner.name,
+      grade: partner.grade,
+      major: partner.major,
+      avatar: partner.avatar,
+      ...(showResults ? {
+        wechat: partner.wechat,
+        qq: partner.qq,
+        phone: partner.phone,
+      } : {}),
+    });
+
     res.json({
       hasActiveCycle: true,
       cycle: {
@@ -114,11 +172,10 @@ matchRouter.get('/current', authenticate, async (req: AuthRequest, res) => {
         ? {
             id: match.id,
             compatibilityScore: match.compatibilityScore,
-            matchReasons: JSON.parse(match.matchReasons || '[]'),
-            partner:
-              match.userId1 === req.userId
-                ? match.user2
-                : match.user1,
+            matchReasons: safeJsonParse(match.matchReasons, []),
+            partner: buildPartnerInfo(
+              match.userId1 === req.userId ? match.user2 : match.user1
+            ),
           }
         : null,
     });
@@ -143,7 +200,7 @@ async function getUnmatchedReasons(userId: string, cycleId: string): Promise<str
   const user = optIns.find(o => o.userId === userId);
   if (!user?.user.questionnaire) return reasons;
 
-  const userAnswers = JSON.parse(user.user.questionnaire.answers || '{}');
+  const userAnswers = safeJsonParse(user.user.questionnaire.answers, {});
   
   const males = optIns.filter(o => o.user.gender === 'MALE' && o.user.id !== userId);
   const females = optIns.filter(o => o.user.gender === 'FEMALE' && o.user.id !== userId);
@@ -156,42 +213,62 @@ async function getUnmatchedReasons(userId: string, cycleId: string): Promise<str
     return reasons;
   }
 
-  let compatibleCount = 0;
+  let userPassesOthersCount = 0;
+  let othersPassUserCount = 0;
   let checkedCount = 0;
 
   for (const other of oppositeGender) {
     if (!other.user.questionnaire || other.user.questionnaire.status !== 'COMPLETED') continue;
     
-    const otherAnswers = JSON.parse(other.user.questionnaire.answers || '{}');
+    const otherAnswers = safeJsonParse(other.user.questionnaire.answers, {});
     
-    let isCompatible = true;
+    let userPassesOther = true;
+    if (otherAnswers['req1'] === true) {
+      const userSmoking = userAnswers['ps1'];
+      if (userSmoking === 0 || userSmoking === 1) userPassesOther = false;
+    }
+    if (otherAnswers['req2'] === true) {
+      const userDrinking = userAnswers['ps2'];
+      if (userDrinking === 0 || userDrinking === 1) userPassesOther = false;
+    }
+    if (otherAnswers['req6'] === true) {
+      const userAA = userAnswers['ps6'];
+      if (userAA === 0) userPassesOther = false;
+    }
+    if (userPassesOther) userPassesOthersCount++;
     
+    let otherPassesUser = true;
     if (userAnswers['req1'] === true) {
       const otherSmoking = otherAnswers['ps1'];
-      if (otherSmoking === 0 || otherSmoking === 1) isCompatible = false;
+      if (otherSmoking === 0 || otherSmoking === 1) otherPassesUser = false;
     }
     if (userAnswers['req2'] === true) {
       const otherDrinking = otherAnswers['ps2'];
-      if (otherDrinking === 0 || otherDrinking === 1) isCompatible = false;
+      if (otherDrinking === 0 || otherDrinking === 1) otherPassesUser = false;
     }
     if (userAnswers['req6'] === true) {
       const otherAA = otherAnswers['ps6'];
-      if (otherAA === 0) isCompatible = false;
+      if (otherAA === 0) otherPassesUser = false;
     }
+    if (otherPassesUser) othersPassUserCount++;
     
     checkedCount++;
-    if (isCompatible) compatibleCount++;
   }
 
   if (checkedCount === 0) {
     reasons.push('没有找到合适的匹配对象');
-  } else if (compatibleCount === 0) {
+  } else if (userPassesOthersCount === 0) {
+    reasons.push('你的资料不符合任何异性的必选项要求');
+    if (userAnswers['req1'] === true) reasons.push('• 建议：放宽不抽烟的要求可能会增加匹配机会');
+    if (userAnswers['req2'] === true) reasons.push('• 建议：放宽不喝酒的要求可能会增加匹配机会');
+    if (userAnswers['req6'] === true) reasons.push('• 建议：考虑接受AA制可能会增加匹配机会');
+  } else if (othersPassUserCount === 0) {
     reasons.push('你的必选项要求与所有异性参与者都不兼容');
     if (userAnswers['req1'] === true) reasons.push('• 对方不抽烟的要求可能过于严格');
     if (userAnswers['req2'] === true) reasons.push('• 对方不喝酒的要求可能过于严格');
     if (userAnswers['req6'] === true) reasons.push('• 对方必须接受AA制的要求可能过于严格');
   } else {
-    reasons.push(`有 ${compatibleCount} 位异性符合你的基本要求`);
+    reasons.push(`有 ${userPassesOthersCount} 位异性符合你的基本要求`);
     reasons.push('但匹配算法优先匹配了兼容性更高的用户');
   }
 
@@ -200,15 +277,11 @@ async function getUnmatchedReasons(userId: string, cycleId: string): Promise<str
 
 matchRouter.post('/opt-in', authenticate, async (req: AuthRequest, res) => {
   try {
-    const currentCycle = await prisma.cycle.findFirst({
-      where: { isActive: true },
-    });
-
-    if (!currentCycle) {
-      return res.status(400).json({ error: 'No active cycle' });
-    }
+    const currentCycle = await getOrCreateCurrentCycle();
 
     const now = new Date();
+    console.log(`[OPT-IN] now=${now.toISOString()}, endDate=${currentCycle.endDate}`);
+    
     if (now > currentCycle.endDate) {
       return res.status(400).json({ error: 'Opt-in period has ended' });
     }
@@ -239,15 +312,8 @@ matchRouter.post('/opt-in', authenticate, async (req: AuthRequest, res) => {
 
 matchRouter.post('/opt-out', authenticate, async (req: AuthRequest, res) => {
   try {
-    const currentCycle = await prisma.cycle.findFirst({
-      where: { isActive: true },
-    });
+    const currentCycle = await getOrCreateCurrentCycle();
 
-    if (!currentCycle) {
-      return res.status(400).json({ error: 'No active cycle' });
-    }
-
-    // Check if opt-in period has ended
     const now = new Date();
     if (now > currentCycle.endDate) {
       return res.status(400).json({ error: 'Opt-in period has ended' });
@@ -317,20 +383,35 @@ matchRouter.get('/history', authenticate, async (req: AuthRequest, res) => {
     });
 
     res.json(
-      matches.map((match) => ({
-        id: match.id,
-        cycle: {
-          id: match.cycle.id,
-          matchDate: match.cycle.matchDate,
-        },
-        compatibilityScore: match.compatibilityScore,
-        matchReasons: JSON.parse(match.matchReasons || '[]'),
-        partner:
-          match.userId1 === req.userId
-            ? match.user2
-            : match.user1,
-        createdAt: match.createdAt,
-      }))
+      matches.map((match) => {
+        const partner = match.userId1 === req.userId ? match.user2 : match.user1;
+        const matchDate = new Date(match.cycle.matchDate);
+        const now = new Date();
+        const showContact = now >= matchDate;
+        
+        return {
+          id: match.id,
+          cycle: {
+            id: match.cycle.id,
+            matchDate: match.cycle.matchDate,
+          },
+          compatibilityScore: match.compatibilityScore,
+          matchReasons: safeJsonParse(match.matchReasons, []),
+          partner: {
+            id: partner.id,
+            name: partner.name,
+            grade: partner.grade,
+            major: partner.major,
+            avatar: partner.avatar,
+            ...(showContact ? {
+              wechat: partner.wechat,
+              qq: partner.qq,
+              phone: partner.phone,
+            } : {}),
+          },
+          createdAt: match.createdAt,
+        };
+      })
     );
   } catch (error) {
     console.error('Get match history error:', error);
@@ -340,10 +421,22 @@ matchRouter.get('/history', authenticate, async (req: AuthRequest, res) => {
 
 matchRouter.post('/run-matching', authenticate, async (req: AuthRequest, res) => {
   try {
+    const adminSecret = req.headers['x-admin-secret'];
+    const validAdminSecret = process.env.ADMIN_SECRET || 'datedrop-admin-secret';
+    
+    if (adminSecret !== validAdminSecret) {
+      return res.status(403).json({ error: 'Forbidden: Admin access required' });
+    }
+
     const { cycleId } = req.body;
 
     if (!cycleId) {
       return res.status(400).json({ error: 'cycleId required' });
+    }
+
+    const cycle = await prisma.cycle.findUnique({ where: { id: cycleId } });
+    if (!cycle) {
+      return res.status(404).json({ error: 'Cycle not found' });
     }
 
     await runMatching(cycleId);
@@ -355,16 +448,9 @@ matchRouter.post('/run-matching', authenticate, async (req: AuthRequest, res) =>
   }
 });
 
-
-matchRouter.post('/release', authenticate, async (req, res) => {
+matchRouter.post('/release', authenticate, async (req: AuthRequest, res) => {
   try {
-    const currentCycle = await prisma.cycle.findFirst({
-      where: { isActive: true },
-    });
-
-    if (!currentCycle) {
-      return res.status(400).json({ error: 'No active cycle' });
-    }
+    const currentCycle = await getOrCreateCurrentCycle();
 
     const optIn = await prisma.userOptIn.findFirst({
       where: {

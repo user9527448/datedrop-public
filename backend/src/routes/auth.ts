@@ -30,6 +30,14 @@ const resendCodeSchema = z.object({
   email: z.string().email(),
 });
 
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error('JWT_SECRET is not configured');
+  }
+  return secret;
+}
+
 authRouter.post('/register', async (req, res) => {
   try {
     const data = registerSchema.parse(req.body);
@@ -58,8 +66,7 @@ authRouter.post('/register', async (req, res) => {
     const code = await generateVerificationCode(data.email);
     await sendVerificationEmail(data.email, code);
 
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, {
-      expiresIn: '1d',
+    const token = jwt.sign({ userId: user.id }, getJwtSecret(), {
       expiresIn: '7d',
     });
 
@@ -101,8 +108,8 @@ authRouter.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, {
-      expiresIn: '1d',
+    const token = jwt.sign({ userId: user.id }, getJwtSecret(), {
+      expiresIn: '7d',
     });
 
     res.json({
@@ -175,14 +182,13 @@ authRouter.post('/resend-code', async (req, res) => {
     const data = resendCodeSchema.parse(req.body);
     
     const user = await prisma.user.findUnique({ where: { email: data.email } });
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
+    
+    if (user && !user.isEmailVerified) {
+      const code = await generateVerificationCode(data.email);
+      await sendVerificationEmail(data.email, code);
     }
-
-    const code = await generateVerificationCode(data.email);
-    await sendVerificationEmail(data.email, code);
-
-    res.json({ message: 'Verification code sent' });
+    
+    res.json({ message: 'Verification code sent if the email is registered' });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({ error: error.errors });
